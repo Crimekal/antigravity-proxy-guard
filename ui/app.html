@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Proxy Guard 代理守护</title>
+<style>
+  :root {
+    --bg: var(--color-background-primary, #18181c);
+    --bg2: var(--color-background-secondary, #23232a);
+    --bg3: var(--color-background-tertiary, #121216);
+    --fg: var(--color-text-primary, #ececf2);
+    --fg2: var(--color-text-secondary, #a2a2b0);
+    --border: var(--color-border-primary, rgba(255, 255, 255, 0.1));
+    --ok: var(--color-text-success, #3ecf8e);
+    --warn: var(--color-text-warning, #e6a842);
+    --err: var(--color-text-danger, #e25c54);
+    --info: var(--color-text-info, #4a84d6);
+    --font: var(--font-sans, "Microsoft YaHei UI", system-ui, -apple-system, sans-serif);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .wrap {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .title-box {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--fg2);
+    flex-shrink: 0;
+  }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(62, 207, 142, 0.55); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(230, 168, 66, 0.55); }
+  .dot.err { background: var(--err); box-shadow: 0 0 8px rgba(226, 92, 84, 0.55); }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .pill {
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--fg2);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pill.active { color: var(--ok); border-color: rgba(62, 207, 142, 0.4); }
+  .pill.warn { color: var(--warn); border-color: rgba(230, 168, 66, 0.45); }
+  .pill.err { color: var(--err); border-color: rgba(226, 92, 84, 0.45); }
+  .hb-time {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--fg2);
+    white-space: nowrap;
+    margin-left: 6px;
+  }
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .banner {
+    background: rgba(230, 168, 66, 0.14);
+    border: 1px solid rgba(230, 168, 66, 0.45);
+    color: var(--warn);
+    border-radius: 8px;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .banner > span {
+    flex: 1 1 180px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .banner button {
+    width: auto;
+    flex: 0 0 auto;
+  }
+  .banner.hidden { display: none; }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+  }
+  .kv-grid > div { min-width: 0; }
+  .kv-label { font-size: 11px; color: var(--fg2); }
+  .kv-val { font-size: 13px; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
+  .ok-txt { color: var(--ok); }
+  .warn-txt { color: var(--warn); }
+  .err-txt { color: var(--err); }
+  .muted { color: var(--fg2); font-size: 12px; overflow-wrap: anywhere; }
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 7px;
+  }
+  button {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--bg2);
+    color: var(--fg);
+    border-radius: 7px;
+    padding: 7px 10px;
+    width: 100%;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: opacity 0.15s, background 0.15s;
+  }
+  button:hover:not(:disabled) { opacity: 0.88; }
+  button:disabled { opacity: 0.48; cursor: not-allowed; }
+  button.primary { background: var(--info); border-color: transparent; color: #fff; }
+  button.success { background: #1f8f5f; border-color: transparent; color: #fff; }
+  button.danger { background: #b8423b; border-color: transparent; color: #fff; }
+  button.warning { background: #b67b1d; border-color: transparent; color: #fff; }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .port-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .port-input-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+  }
+  select, input[type="number"] {
+    background: var(--bg3);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-family: inherit;
+    min-width: 0;
+    max-width: 100%;
+  }
+  select {
+    flex: 1 1 180px;
+  }
+  input[type="number"] {
+    flex: 1 1 110px;
+    width: 100%;
+  }
+  #btnApplyPort {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  label.chk {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+    min-width: 0;
+  }
+  label.chk input[type="checkbox"] {
+    margin: 2px 0 0;
+    flex-shrink: 0;
+  }
+  label.chk > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .log-box {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 11.5px;
+    color: var(--fg2);
+    max-height: 155px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  @media (max-width: 460px) {
+    .wrap { padding: 10px; gap: 9px; }
+    .card { padding: 10px 11px; }
+    .kv-grid { grid-template-columns: 1fr; gap: 7px; }
+    select { width: 100%; flex-basis: 100%; }
+  }
+  @media (max-width: 360px) {
+    .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .banner button { width: 100%; }
+  }
+  @media (max-width: 280px) {
+    .actions { grid-template-columns: 1fr; }
+    .port-input-group { flex-wrap: wrap; }
+    #btnApplyPort { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="appRoot">
+  <div class="header">
+    <div class="title-box">
+      <div class="dot" id="statusDot"></div>
+      <h1 id="statusTitle">Proxy Guard 代理守护</h1>
+    </div>
+    <span class="pill" id="monitorPill">初始化中…</span>
+  </div>
+
+  <div class="banner hidden" id="restartBanner">
+    <span id="restartBannerText">代理配置已变更，需重启 Antigravity 后生效。</span>
+    <button class="warning" id="btnRestartNow">立即重启 Antigravity 生效</button>
+  </div>
+
+  <div class="banner hidden" id="cdpBanner">
+    <span id="cdpBannerText">主窗口浮层尚未连接 CDP。</span>
+    <button class="warning" id="btnEnableCdp">重启并启用 CDP</button>
+  </div>
+
+  <div class="card">
+    <div class="kv-grid">
+      <div>
+        <div class="kv-label">Antigravity 当前生效</div>
+        <div class="kv-val" id="valActivePort">--</div>
+      </div>
+      <div>
+        <div class="kv-label">系统用户级配置</div>
+        <div class="kv-val" id="valCfgPort">--</div>
+      </div>
+      <div>
+        <div class="kv-label">最近心跳 / 延迟</div>
+        <div class="kv-val" id="valHeartbeat">--</div>
+      </div>
+      <div>
+        <div class="kv-label">出口 IP &amp; Google 地区资格</div>
+        <div class="kv-val" id="valDeep">--</div>
+      </div>
+    </div>
+    <div class="muted" id="valDetail">正在读取状态…</div>
+    <div class="muted" id="valNetwork">本地网络：读取中…</div>
+    <div class="row" id="localUiRow" style="gap:6px; margin-top:2px;">
+      <span class="muted" id="valLocalUi">离线面板：启动中…</span>
+      <button id="btnCopyLocalUi" style="width:auto; padding:3px 8px; font-size:11px;">复制地址</button>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" id="btnQuickCheck">快速探活 (204)</button>
+    <button class="btnDeepCheck" id="btnDeepCheck">深度检测</button>
+    <button id="btnRefreshNetwork">清 DNS 并复检</button>
+    <button class="success" id="btnToggleProxy">启用代理</button>
+    <button id="btnDetectPort">重新探测端口</button>
+    <button id="btnTestNotice">测试通知</button>
+  </div>
+
+  <div class="port-row">
+    <div class="port-input-group">
+      <input type="number" id="inputPort" min="1" max="65535" placeholder="手动指定端口 (如 7897)" />
+      <button id="btnApplyPort">应用指定端口</button>
+    </div>
+    <span class="muted">支持 Clash / v2rayN / sing-box 等 HTTP 端口</span>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span style="font-size: 12px; font-weight: 600;">巡检模式</span>
+      <select id="selMonitorMode">
+        <option value="task_only">仅任务期间 30s 巡检（推荐）</option>
+        <option value="always">始终每 30 秒巡检</option>
+        <option value="off">暂停自动巡检</option>
+      </select>
+    </div>
+    <label class="chk">
+      <input type="checkbox" id="chkAutoRestart" />
+      <span>修改环境变量后自动平滑重启 Antigravity 使其生效</span>
+    </label>
+    <label class="chk">
+      <input type="checkbox" id="chkNotifyRecovery" />
+      <span>节点从断连恢复时弹 Windows 通知</span>
+    </label>
+    <label class="chk">
+      <input type="checkbox" id="chkSoundEnabled" />
+      <span>通知时播放系统提示音（断连警示音 / 恢复轻柔音）</span>
+    </label>
+    <label class="chk">
+      <input type="checkbox" id="chkAutoNetworkChange" />
+      <span>网卡/热点切换时自动清 DNS 缓存并立即深度复检</span>
+    </label>
+    <div class="row" style="margin-top: 11px;">
+      <span style="font-size: 12px; font-weight: 600;">主窗口状态浮层</span>
+      <span class="muted" id="overlayStatus">等待 CDP 探测</span>
+    </div>
+    <label class="chk">
+      <input type="checkbox" id="chkOverlayEnabled" />
+      <span>在 Antigravity 主窗口显示 Shadow DOM 代理状态胶囊</span>
+    </label>
+    <div class="muted" id="overlayDetail">需要 Antigravity 启用本机 Chromium 调试端口。</div>
+  </div>
+
+  <div class="log-box" id="logBox">等待日志…</div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const isStandalone = (window.parent === window) || (window.location.protocol === 'http:' && (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost'));
+  if (isStandalone) {
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    link.href = '/favicon.svg';
+    document.head.appendChild(link);
+  }
+  let nextId = 1;
+  const pending = new Map();
+  let currentState = null;
+  let busy = false;
+  let hostCapabilities = {};
+
+  function postRpc(msg) {
+    window.parent.postMessage(msg, '*');
+  }
+
+  function sendRequest(method, params) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      postRpc({ jsonrpc: '2.0', id, method, params });
+    });
+  }
+
+  function sendNotification(method, params) {
+    postRpc({ jsonrpc: '2.0', method, params });
+  }
+
+  function applyTheme(theme) {
+    if (theme === 'light') {
+      document.documentElement.style.setProperty('--bg', '#f7f7fa');
+      document.documentElement.style.setProperty('--bg2', '#ffffff');
+      document.documentElement.style.setProperty('--bg3', '#efeff4');
+      document.documentElement.style.setProperty('--fg', '#1e1e24');
+      document.documentElement.style.setProperty('--fg2', '#5f5f6e');
+      document.documentElement.style.setProperty('--border', 'rgba(0, 0, 0, 0.12)');
+    } else if (theme === 'dark') {
+      document.documentElement.style.setProperty('--bg', '#18181c');
+      document.documentElement.style.setProperty('--bg2', '#23232a');
+      document.documentElement.style.setProperty('--bg3', '#121216');
+      document.documentElement.style.setProperty('--fg', '#ececf2');
+      document.documentElement.style.setProperty('--fg2', '#a2a2b0');
+      document.documentElement.style.setProperty('--border', 'rgba(255, 255, 255, 0.1)');
+    }
+  }
+
+  function applyHostContext(ctx) {
+    if (!ctx || typeof ctx !== 'object') return;
+    if (ctx.theme) applyTheme(ctx.theme);
+    const vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) {
+        if (typeof k === 'string' && typeof v === 'string') {
+          document.documentElement.style.setProperty(k, v);
+        }
+      }
+    }
+  }
+
+  function reportSize() {
+    if (isStandalone) return;
+    const root = $('appRoot');
+    if (!root) return;
+    sendNotification('ui/notifications/size-changed', {
+      width: Math.ceil(root.clientWidth || root.scrollWidth),
+      height: Math.ceil(root.scrollHeight) + 6,
+    });
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '--';
+    try {
+      const d = new Date(iso);
+      return d.toLocaleTimeString('zh-CN', { hour12: false });
+    } catch {
+      return '--';
+    }
+  }
+
+  function renderState(s) {
+    if (!s || typeof s !== 'object') return;
+    currentState = s;
+
+    const dot = $('statusDot');
+    const title = $('statusTitle');
+    const pill = $('monitorPill');
+    const lc = s.lastCheck;
+    const ld = s.lastDeep;
+
+    const isRegionFail = Boolean(lc && !lc.passed && /送中|不支持|地区|LOCATION_NOT_ELIGIBLE/.test(lc.failReason || ''));
+    dot.className = 'dot';
+    if (s.effectivePort <= 0) {
+      title.textContent = '代理未启用（直连）';
+    } else if (lc && lc.passed) {
+      dot.classList.add('ok');
+      title.textContent = '代理链路正常';
+    } else if (lc && !lc.passed) {
+      if (lc.proxyCode !== 200) {
+        dot.classList.add('err');
+        title.textContent = '代理端口不通';
+      } else if (isRegionFail) {
+        dot.classList.add('err');
+        title.textContent = '节点地区不支持（疑似送中）';
+      } else {
+        dot.classList.add('warn');
+        title.textContent = '代理链路异常';
+      }
+    } else {
+      dot.classList.add('warn');
+      title.textContent = '代理已配置（待检测）';
+    }
+
+    pill.textContent = s.checking ? '正在检测…' : (s.monitorStatusText || '待机');
+    if (s.checking) {
+      pill.className = 'pill';
+    } else if (lc && !lc.passed) {
+      pill.className = 'pill ' + ((lc.proxyCode !== 200 || isRegionFail) ? 'err' : 'warn');
+    } else {
+      pill.className = 'pill' + (s.monitorActive ? ' active' : '');
+    }
+
+    $('valActivePort').textContent = s.activePort > 0 ? `127.0.0.1:${s.activePort}` : '未走代理（直连）';
+    $('valCfgPort').textContent = s.configuredPort > 0 ? `127.0.0.1:${s.configuredPort}` : '未配置';
+
+    if (s.restartScheduled) {
+      $('restartBanner').classList.remove('hidden');
+      $('restartBannerText').textContent = '正在重启 Antigravity，请稍候…';
+      $('btnRestartNow').disabled = true;
+    } else if (s.needsRestart) {
+      $('restartBanner').classList.remove('hidden');
+      $('restartBannerText').textContent =
+        `当前进程端口 (${s.activePort || '直连'}) 与用户配置 (${s.configuredPort || '未配置'}) 不一致，需重启 Antigravity 生效。`;
+      $('btnRestartNow').disabled = busy;
+    } else {
+      $('restartBanner').classList.add('hidden');
+    }
+
+    if (lc && lc.port > 0) {
+      const hb = $('valHeartbeat');
+      hb.replaceChildren();
+      const hbMain = document.createElement('span');
+      if (lc.passed) {
+        hb.className = 'kv-val ok-txt';
+        hbMain.textContent = `通过 · ${lc.latencyMs} ms`;
+      } else {
+        hb.className = 'kv-val err-txt';
+        hbMain.textContent = `不通过 · 失败 ${s.failStreak || 1} 次`;
+      }
+      const hbTime = document.createElement('span');
+      hbTime.className = 'hb-time';
+      hbTime.textContent = fmtTime(lc.checkedAt);
+      hb.append(hbMain, hbTime);
+      $('valDetail').textContent = lc.passed
+        ? `探活方式：${lc.mode === 'deep' ? '深度校验' : '轻量 generate_204'}（每 ${s.settings?.intervalSec || 30} 秒）`
+        : `异常原因：${lc.failReason}`;
+    } else if (s.effectivePort <= 0) {
+      $('valHeartbeat').className = 'kv-val';
+      $('valHeartbeat').textContent = '待机中';
+      $('valDetail').textContent = '未配置代理，点击「启用代理」可自动探测本地代理客户端端口（Clash / v2rayN / sing-box 等），或在下方手动指定端口。';
+    } else {
+      $('valHeartbeat').className = 'kv-val';
+      $('valHeartbeat').textContent = '等待首次检测';
+      $('valDetail').textContent = '点击「快速探活」或「深度检测」可立即验证。';
+    }
+
+    const deepEl = $('valDeep');
+    if (ld && ld.port > 0) {
+      const geo = ld.ip ? `${ld.ip} (${ld.country || '?'})` : '未知出口';
+      const deepIsRegionFail = Boolean(!ld.passed && (
+        ld.geminiAvailable === false ||
+        ld.googleLoc ||
+        /送中|不支持|地区|LOCATION_NOT_ELIGIBLE/.test(ld.failReason || '')
+      ));
+      if (deepIsRegionFail) {
+        deepEl.className = 'kv-val err-txt';
+        const gTag = ld.geminiRegion || ld.googleRegion || ld.googleLoc || ld.country || '地区受限';
+        deepEl.textContent = `${geo} · Gemini 判为 ${gTag}（地区受限/疑似送中）`;
+      } else if (!ld.passed) {
+        deepEl.className = 'kv-val warn-txt';
+        const knownReg = ld.geminiRegion || ld.googleRegion;
+        const regSuffix = knownReg ? `（地区 ${knownReg}）` : '';
+        deepEl.textContent = ld.googleCode > 0
+          ? `${geo} · Google 接口异常 (HTTP ${ld.googleCode})${regSuffix}`
+          : `${geo} · Google 接口超时/无响应${regSuffix}`;
+      } else if (ld.geminiRegion) {
+        deepEl.className = 'kv-val ok-txt';
+        deepEl.textContent = `${geo} · Gemini ${ld.geminiRegion} 可用`;
+      } else if (ld.geminiAvailable === true) {
+        deepEl.className = 'kv-val ok-txt';
+        deepEl.textContent = `${geo} · Gemini 可用${ld.googleRegion ? ` (${ld.googleRegion})` : ''}`;
+      } else if (ld.googleRegion) {
+        deepEl.className = 'kv-val ok-txt';
+        deepEl.textContent = `${geo} · Google 判定 ${ld.googleRegion} 正常`;
+      } else if (ld.googleCode === 200 || ld.googleCode === 401) {
+        deepEl.className = 'kv-val ok-txt';
+        deepEl.textContent = `${geo} · Google 接口连通 (HTTP ${ld.googleCode})`;
+      } else {
+        deepEl.className = 'kv-val warn-txt';
+        deepEl.textContent = `${geo} · Google 异常 (HTTP ${ld.googleCode})`;
+      }
+    } else {
+      deepEl.className = 'kv-val';
+      deepEl.textContent = '点击「深度检测」查看';
+    }
+
+    const net = s.network;
+    if (net && net.summary) {
+      const chg = net.lastChangeAt ? `（最近切换 ${fmtTime(net.lastChangeAt)}）` : '';
+      $('valNetwork').textContent = `本地网络：${net.summary}${chg}`;
+    } else {
+      $('valNetwork').textContent = '本地网络：未知';
+    }
+
+    const localUiEl = $('valLocalUi');
+    const copyBtn = $('btnCopyLocalUi');
+    if (isStandalone) {
+      localUiEl.textContent = `当前模式：离线本地面板（${s.localUiUrl || window.location.origin} · 0 外网依赖）`;
+      copyBtn.style.display = 'none';
+    } else if (s.localUiUrl) {
+      localUiEl.textContent = `离线备用面板：${s.localUiUrl}`;
+      copyBtn.style.display = '';
+    } else {
+      localUiEl.textContent = '离线备用面板：未就绪';
+      copyBtn.style.display = 'none';
+    }
+
+    const toggleBtn = $('btnToggleProxy');
+    if (s.configuredPort > 0) {
+      toggleBtn.textContent = '停用代理';
+      toggleBtn.className = 'danger';
+    } else {
+      toggleBtn.textContent = '启用代理';
+      toggleBtn.className = 'success';
+    }
+
+    if (s.settings) {
+      $('selMonitorMode').value = s.settings.monitorMode || 'task_only';
+      $('chkAutoRestart').checked = Boolean(s.settings.autoRestartOnEnvChange);
+      $('chkNotifyRecovery').checked = Boolean(s.settings.notifyOnRecovery);
+      $('chkSoundEnabled').checked = s.settings.soundEnabled !== false;
+      $('chkAutoNetworkChange').checked = s.settings.autoHandleNetworkChange !== false;
+      $('chkOverlayEnabled').checked = s.settings.overlayEnabled !== false;
+    }
+
+    const overlay = s.overlay || {};
+    $('overlayStatus').textContent = overlay.connected
+      ? `已连接 · CDP ${overlay.port || ''}`
+      : (overlay.enabled === false ? '已关闭' : '未连接');
+    $('overlayDetail').textContent = overlay.message || '等待 CDP 探测';
+    const cdpUnavailable = overlay.enabled !== false && !overlay.connected;
+    $('cdpBanner').classList.toggle('hidden', !cdpUnavailable);
+    $('cdpBannerText').textContent = overlay.message === '未找到 DevToolsActivePort；需用 --remote-debugging-port=0 启动 Antigravity'
+      ? '未找到本机调试端口。点击后会重启 Antigravity 并启用 CDP；请先保存当前工作。'
+      : `${overlay.message || 'CDP 尚未连接'}。可重启 Antigravity 并重新尝试；请先保存当前工作。`;
+    $('btnEnableCdp').disabled = busy;
+
+    const logBox = $('logBox');
+    const nextLog = (s.logs && s.logs.length > 0) ? s.logs.join('\n') : '暂无日志';
+    if (logBox.textContent !== nextLog) {
+      logBox.textContent = nextLog;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    reportSize();
+  }
+
+  function setBusy(v) {
+    busy = v;
+    for (const id of ['btnQuickCheck', 'btnDeepCheck', 'btnRefreshNetwork', 'btnToggleProxy', 'btnDetectPort', 'btnTestNotice', 'btnRestartNow', 'btnEnableCdp', 'chkOverlayEnabled', 'inputPort', 'btnApplyPort']) {
+      const el = $(id);
+      if (el) el.disabled = v;
+    }
+  }
+
+  async function callServerTool(name, args = {}) {
+    if (isStandalone) {
+      const resp = await fetch('/api/tool', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Proxy-Guard': '1',
+        },
+        body: JSON.stringify({ name, arguments: args }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data?.ok) {
+        throw new Error(data?.error || `HTTP ${resp.status}`);
+      }
+      const res = data.result;
+      if (res && res.structuredContent) {
+        renderState(res.structuredContent);
+      }
+      return res;
+    }
+    if (hostCapabilities && hostCapabilities.serverTools === false) return null;
+    const res = await sendRequest('tools/call', { name, arguments: args });
+    if (res && res.structuredContent) {
+      renderState(res.structuredContent);
+    }
+    return res;
+  }
+
+  async function withAction(fn) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err) {
+      $('valDetail').textContent = '操作出错：' + (err?.message || err);
+    } finally {
+      setBusy(false);
+      if (currentState) renderState(currentState);
+    }
+  }
+
+  window.addEventListener('message', (event) => {
+    const msg = event.data;
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.id !== undefined && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message || 'RPC error'));
+      else resolve(msg.result);
+      return;
+    }
+
+    if (msg.method === 'ping' && msg.id !== undefined) {
+      postRpc({ jsonrpc: '2.0', id: msg.id, result: {} });
+      return;
+    }
+
+    if (msg.method === 'ui/notifications/tool-result') {
+      const sc = msg.params?.structuredContent;
+      if (sc) renderState(sc);
+      return;
+    }
+
+    if (msg.method === 'ui/notifications/host-context-changed') {
+      applyHostContext(msg.params);
+      return;
+    }
+  });
+
+  $('btnQuickCheck').addEventListener('click', () => withAction(() => callServerTool('pg_check_now', { deep: false })));
+  $('btnDeepCheck').addEventListener('click', () => withAction(() => callServerTool('pg_check_now', { deep: true })));
+  $('btnRefreshNetwork').addEventListener('click', () => withAction(() => callServerTool('pg_refresh_network', {})));
+  $('btnDetectPort').addEventListener('click', () => withAction(() => callServerTool('pg_detect_port', {})));
+  $('btnTestNotice').addEventListener('click', () => withAction(() => callServerTool('pg_test_notification', {})));
+  $('btnRestartNow').addEventListener('click', () => withAction(() => callServerTool('pg_restart_antigravity', {})));
+  $('btnEnableCdp').addEventListener('click', () => withAction(() => callServerTool('pg_restart_antigravity', {})));
+
+  $('btnCopyLocalUi').addEventListener('click', async () => {
+    const url = currentState?.localUiUrl;
+    if (!url) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {}
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {}
+    }
+    if (copied) {
+      const btn = $('btnCopyLocalUi');
+      btn.textContent = '已复制';
+      setTimeout(() => { btn.textContent = '复制地址'; }, 1500);
+    } else {
+      $('valDetail').textContent = `离线面板地址：${url}`;
+    }
+  });
+
+  $('btnToggleProxy').addEventListener('click', () =>
+    withAction(async () => {
+      const enable = !(currentState && currentState.configuredPort > 0);
+      await callServerTool('pg_apply_proxy', { enabled: enable });
+    }),
+  );
+
+  function applyManualPort() {
+    const raw = String($('inputPort').value || '').trim();
+    const port = Number(raw);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      $('valDetail').textContent = '请输入有效的端口号（1 ~ 65535）';
+      return;
+    }
+    withAction(() => callServerTool('pg_apply_proxy', { enabled: true, port }));
+  }
+  $('btnApplyPort').addEventListener('click', applyManualPort);
+  $('inputPort').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') applyManualPort();
+  });
+
+  function pushSettings() {
+    withAction(() =>
+      callServerTool('pg_update_settings', {
+        monitorMode: $('selMonitorMode').value,
+        autoRestartOnEnvChange: $('chkAutoRestart').checked,
+        notifyOnRecovery: $('chkNotifyRecovery').checked,
+        soundEnabled: $('chkSoundEnabled').checked,
+        autoHandleNetworkChange: $('chkAutoNetworkChange').checked,
+        overlayEnabled: $('chkOverlayEnabled').checked,
+      }),
+    );
+  }
+  $('selMonitorMode').addEventListener('change', pushSettings);
+  $('chkAutoRestart').addEventListener('change', pushSettings);
+  $('chkNotifyRecovery').addEventListener('change', pushSettings);
+  $('chkSoundEnabled').addEventListener('change', pushSettings);
+  $('chkAutoNetworkChange').addEventListener('change', pushSettings);
+  $('chkOverlayEnabled').addEventListener('change', pushSettings);
+
+  new ResizeObserver(() => reportSize()).observe($('appRoot'));
+
+  let polling = false;
+  async function pollStateOnce() {
+    if (busy || polling || document.visibilityState === 'hidden') return;
+    polling = true;
+    try {
+      await callServerTool('pg_get_state', {}).catch(() => {});
+    } finally {
+      polling = false;
+    }
+  }
+
+  async function init() {
+    try {
+      if (isStandalone) {
+        const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)');
+        applyTheme(mq && mq.matches ? 'light' : 'dark');
+        if (mq && mq.addEventListener) {
+          mq.addEventListener('change', (e) => applyTheme(e.matches ? 'light' : 'dark'));
+        }
+        await callServerTool('pg_get_state', {});
+        setInterval(pollStateOnce, 5000);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') pollStateOnce();
+        });
+        return;
+      }
+      const initRes = await sendRequest('ui/initialize', {
+        appInfo: { name: 'proxy-guard', version: '1.1.0' },
+        appCapabilities: {},
+        protocolVersion: '2026-01-26',
+      });
+      hostCapabilities = initRes?.hostCapabilities || {};
+      applyHostContext(initRes?.hostContext);
+      sendNotification('ui/notifications/initialized', {});
+      await callServerTool('pg_get_state', {});
+      setInterval(pollStateOnce, 5000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') pollStateOnce();
+      });
+    } catch (err) {
+      $('valDetail').textContent = (isStandalone ? '离线面板初始化失败：' : 'MCP App 初始化失败：') + (err?.message || err);
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
