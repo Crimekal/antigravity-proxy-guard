@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "monitor": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/mcp-server.mjs"
+      ],
+      "env": {
+        "PROXY_GUARD_ROOT": "${PLUGIN_ROOT}",
+        "PROXY_GUARD_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}
