@@ -2,6 +2,7 @@
 
 $pluginRoot = Split-Path -Parent $PSScriptRoot
 $urlFile = Join-Path $pluginRoot '.runtime\local-ui.url'
+$daemonVbs = Join-Path $PSScriptRoot 'start-daemon.vbs'
 $url = 'http://127.0.0.1:24580'
 if (Test-Path -LiteralPath $urlFile) {
   $raw = (Get-Content -LiteralPath $urlFile -Raw).Trim()
@@ -10,25 +11,47 @@ if (Test-Path -LiteralPath $urlFile) {
   }
 }
 
-$reachable = $false
-try {
-  $req = [System.Net.HttpWebRequest]::Create("$url/api/health")
-  $req.Timeout = 1500
-  $req.Method = 'GET'
-  $resp = $req.GetResponse()
-  if ($resp) {
-    $resp.Close()
-    $reachable = $true
+function Test-PanelHealth([string]$BaseUrl) {
+  try {
+    $req = [System.Net.HttpWebRequest]::Create("$BaseUrl/api/health")
+    $req.Timeout = 1000
+    $req.Method = 'GET'
+    $resp = $req.GetResponse()
+    if ($resp) {
+      $resp.Close()
+      return $true
+    }
+  } catch {}
+  return $false
+}
+
+$reachable = Test-PanelHealth $url
+if (-not $reachable -and (Test-Path -LiteralPath $daemonVbs)) {
+  try {
+    $psiStart = New-Object System.Diagnostics.ProcessStartInfo
+    $psiStart.UseShellExecute = $true
+    $psiStart.FileName = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    $psiStart.Arguments = "`"$daemonVbs`""
+    [void][System.Diagnostics.Process]::Start($psiStart)
+  } catch {}
+  for ($i = 0; $i -lt 15; $i++) {
+    Start-Sleep -Milliseconds 300
+    if (Test-Path -LiteralPath $urlFile) {
+      $raw = (Get-Content -LiteralPath $urlFile -Raw).Trim()
+      if ($raw -match '^http://127\.0\.0\.1:\d{2,5}/?$') { $url = $raw }
+    }
+    if (Test-PanelHealth $url) {
+      $reachable = $true
+      break
+    }
   }
-} catch {
-  $reachable = $false
 }
 
 if (-not $reachable) {
   try {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show(
-      'Proxy Guard 后台服务未运行，请先启动 Antigravity。',
+      'Proxy Guard 后台守护启动超时，请先打开一次 Antigravity 检查插件状态。',
       'Proxy Guard 代理守护',
       [System.Windows.Forms.MessageBoxButtons]::OK,
       [System.Windows.Forms.MessageBoxIcon]::Information

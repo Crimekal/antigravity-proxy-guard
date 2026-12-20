@@ -52,6 +52,30 @@ foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFo
   }
 }
 
+try {
+  $desktopDir = [Environment]::GetFolderPath('Desktop')
+  $vbsPath = Join-Path $TargetRoot 'scripts\open-local-panel.vbs'
+  if ($desktopDir -and (Test-Path -LiteralPath $vbsPath)) {
+    $lnkPath = Join-Path $desktopDir 'Proxy Guard 离线面板.lnk'
+    $scPanel = $ws.CreateShortcut($lnkPath)
+    $scPanel.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    $scPanel.Arguments = "`"$vbsPath`""
+    $scPanel.WorkingDirectory = Join-Path $TargetRoot 'scripts'
+    $scPanel.Description = '打开 Proxy Guard 本地离线控制台（0 外网依赖）'
+    $logoIco = Join-Path $TargetRoot 'assets\logo.ico'
+    $agExe = Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'
+    if (Test-Path -LiteralPath $logoIco) {
+      $scPanel.IconLocation = "$logoIco,0"
+    } elseif (Test-Path -LiteralPath $agExe) {
+      $scPanel.IconLocation = "$agExe,0"
+    } else {
+      $scPanel.IconLocation = "$env:SystemRoot\System32\shell32.dll,14"
+    }
+    $scPanel.Save()
+    Write-Host '      已创建桌面快捷方式：Proxy Guard 离线面板.lnk'
+  }
+} catch {}
+
 Write-Host '[5/5] 启动/重启 Antigravity 使环境变量与插件立即生效...'
 $restartPs1 = Join-Path $TargetRoot 'scripts\restart-antigravity.ps1'
 if (Test-Path -LiteralPath $restartPs1) {

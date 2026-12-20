@@ -1,7 +1,9 @@
 ﻿param(
-  [ValidateSet('status','detect','enable','disable')]
+  [ValidateSet('status','detect','enable','disable','set-pac','set-autostart')]
   [string]$Action = 'status',
-  [int]$Port = 0
+  [int]$Port = 0,
+  [string]$PacUrl = '',
+  [string]$AutoStart = ''
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -25,6 +27,19 @@ public static extern System.IntPtr SendMessageTimeout(
   } catch {}
 }
 
+function Notify-WinInetProxyChange {
+  try {
+    if (-not ('Win32.NativeWinInet' -as [type])) {
+      Add-Type -Namespace Win32 -Name NativeWinInet -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("wininet.dll", SetLastError = true)]
+public static extern bool InternetSetOption(System.IntPtr hInternet, int dwOption, System.IntPtr lpBuffer, int dwBufferLength);
+'@
+    }
+    [void][Win32.NativeWinInet]::InternetSetOption([IntPtr]::Zero, 39, [IntPtr]::Zero, 0)
+    [void][Win32.NativeWinInet]::InternetSetOption([IntPtr]::Zero, 37, [IntPtr]::Zero, 0)
+  } catch {}
+}
+
 function Get-UserProxyState {
   $http  = [Environment]::GetEnvironmentVariable('HTTP_PROXY', 'User')
   $https = [Environment]::GetEnvironmentVariable('HTTPS_PROXY', 'User')
@@ -35,11 +50,25 @@ function Get-UserProxyState {
   } elseif ($https -and ($https -match ':(\d{2,5})\s*$')) {
     $cfgPort = [int]$Matches[1]
   }
+  $inetKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+  $pacUrl = ''
+  try {
+    $inetProps = Get-ItemProperty -LiteralPath $inetKey -ErrorAction SilentlyContinue
+    if ($inetProps -and $inetProps.AutoConfigURL) { $pacUrl = [string]$inetProps.AutoConfigURL }
+  } catch {}
+  $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  $autoStart = $false
+  try {
+    $runProps = Get-ItemProperty -LiteralPath $runKey -Name 'ProxyGuardDaemon' -ErrorAction SilentlyContinue
+    if ($runProps -and $runProps.ProxyGuardDaemon) { $autoStart = $true }
+  } catch {}
   return [pscustomobject]@{
     configuredPort = $cfgPort
     httpProxy      = $(if ($http) { $http } else { '' })
     httpsProxy     = $(if ($https) { $https } else { '' })
     noProxy        = $(if ($noP) { $noP } else { '' })
+    pacUrl         = $pacUrl
+    autoStart      = $autoStart
   }
 }
 
@@ -79,7 +108,7 @@ function Test-HttpProxyPort([int]$P, [int]$ConnectTimeoutMs = 700, [int]$ReadTim
 
 function Test-Generate204ViaProxy([int]$P) {
   try {
-    $r = Invoke-WebRequest -Uri 'https://connectivitycheck.gstatic.com/generate_204' -Proxy "http://127.0.0.1:$P" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
+    $r = Invoke-WebRequest -Uri 'https://www.google.com/generate_204' -Proxy "http://127.0.0.1:$P" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
     return ($r.StatusCode -eq 204 -or $r.StatusCode -eq 200)
   } catch {
     return $false
@@ -287,6 +316,14 @@ switch ($Action) {
     }
     $changed = ($removed.Count -gt 0)
     if ($changed) { Broadcast-EnvChange }
+    try {
+      $inetKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+      $curPac = (Get-ItemProperty -LiteralPath $inetKey -Name 'AutoConfigURL' -ErrorAction SilentlyContinue).AutoConfigURL
+      if ($curPac -and $curPac -match '^http://127\.0\.0\.1:\d{2,5}/proxy\.pac$') {
+        Remove-ItemProperty -LiteralPath $inetKey -Name 'AutoConfigURL' -ErrorAction SilentlyContinue
+        Notify-WinInetProxyChange
+      }
+    } catch {}
     [pscustomobject]@{
       ok           = $true
       changed      = $changed
@@ -296,5 +333,56 @@ switch ($Action) {
       message      = $(if ($changed) { "已移除用户级代理环境变量：" + ($removed -join ', ') } else { '当前未配置用户级代理环境变量' })
     } | ConvertTo-Json -Depth 4 -Compress
     exit 0
+  }
+
+  'set-pac' {
+    $inetKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+    $trimmed = if ($PacUrl) { $PacUrl.Trim() } else { '' }
+    if ($trimmed -match '^http://127\.0\.0\.1:\d{2,5}/proxy\.pac$') {
+      Set-ItemProperty -LiteralPath $inetKey -Name 'AutoConfigURL' -Value $trimmed -Type String -Force
+      Notify-WinInetProxyChange
+      [pscustomobject]@{
+        ok      = $true
+        pacUrl  = $trimmed
+        message = "已启用 Google/Gemini 轻量 PAC 分流：$trimmed"
+      } | ConvertTo-Json -Depth 4 -Compress
+      exit 0
+    } else {
+      $curPac = (Get-ItemProperty -LiteralPath $inetKey -Name 'AutoConfigURL' -ErrorAction SilentlyContinue).AutoConfigURL
+      if ($curPac) {
+        Remove-ItemProperty -LiteralPath $inetKey -Name 'AutoConfigURL' -ErrorAction SilentlyContinue
+      }
+      Notify-WinInetProxyChange
+      [pscustomobject]@{
+        ok      = $true
+        pacUrl  = ''
+        message = '已关闭轻量 PAC 分流'
+      } | ConvertTo-Json -Depth 4 -Compress
+      exit 0
+    }
+  }
+
+  'set-autostart' {
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $pluginRoot = Split-Path -Parent $PSScriptRoot
+    $vbsPath = Join-Path $pluginRoot 'scripts\start-daemon.vbs'
+    if ($AutoStart -eq 'on') {
+      $cmd = "wscript.exe `"$vbsPath`""
+      Set-ItemProperty -LiteralPath $runKey -Name 'ProxyGuardDaemon' -Value $cmd -Type String -Force
+      [pscustomobject]@{
+        ok        = $true
+        autoStart = $true
+        message   = '已开启独立后台守护开机自启'
+      } | ConvertTo-Json -Depth 4 -Compress
+      exit 0
+    } else {
+      Remove-ItemProperty -LiteralPath $runKey -Name 'ProxyGuardDaemon' -ErrorAction SilentlyContinue
+      [pscustomobject]@{
+        ok        = $true
+        autoStart = $false
+        message   = '已关闭独立后台守护开机自启'
+      } | ConvertTo-Json -Depth 4 -Compress
+      exit 0
+    }
   }
 }

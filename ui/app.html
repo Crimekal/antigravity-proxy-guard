@@ -6,17 +6,22 @@
 <title>Proxy Guard 代理守护</title>
 <style>
   :root {
-    --bg: var(--color-background-primary, #18181c);
-    --bg2: var(--color-background-secondary, #23232a);
-    --bg3: var(--color-background-tertiary, #121216);
-    --fg: var(--color-text-primary, #ececf2);
-    --fg2: var(--color-text-secondary, #a2a2b0);
-    --border: var(--color-border-primary, rgba(255, 255, 255, 0.1));
-    --ok: var(--color-text-success, #3ecf8e);
-    --warn: var(--color-text-warning, #e6a842);
-    --err: var(--color-text-danger, #e25c54);
-    --info: var(--color-text-info, #4a84d6);
+    --bg: var(--color-background-primary, #111318);
+    --bg2: var(--color-background-secondary, #191c24);
+    --bg3: var(--color-background-tertiary, #101217);
+    --fg: var(--color-text-primary, #eef1f6);
+    --fg2: var(--color-text-secondary, #959cae);
+    --border: var(--color-border-primary, rgba(255, 255, 255, 0.08));
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --surface-hover: rgba(255, 255, 255, 0.05);
+    --ok: var(--color-text-success, #34d399);
+    --warn: var(--color-text-warning, #f59e0b);
+    --err: var(--color-text-danger, #f87171);
+    --info: var(--color-text-info, #3b82f6);
+    --accent: #3b82f6;
     --font: var(--font-sans, "Microsoft YaHei UI", system-ui, -apple-system, sans-serif);
+    --mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+    --radius: 12px;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -29,21 +34,40 @@
     font-family: var(--font);
     font-size: 13px;
     line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
   }
   .wrap {
-    padding: 14px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 12px;
     width: 100%;
-    max-width: 760px;
+    max-width: 720px;
     margin: 0 auto;
   }
-  .header {
+
+  /* Hero Status Card */
+  .hero {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--border-strong);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    transition: border-color 0.2s;
+  }
+  .hero.hero-ok { border-top-color: var(--ok); }
+  .hero.hero-warn { border-top-color: var(--warn); }
+  .hero.hero-err { border-top-color: var(--err); }
+
+  .hero-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     flex-wrap: wrap;
   }
   .title-box {
@@ -51,22 +75,29 @@
     align-items: center;
     gap: 9px;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 200px;
+  }
+  .hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .dot {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     background: var(--fg2);
     flex-shrink: 0;
   }
-  .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(62, 207, 142, 0.55); }
-  .dot.warn { background: var(--warn); box-shadow: 0 0 8px rgba(230, 168, 66, 0.55); }
-  .dot.err { background: var(--err); box-shadow: 0 0 8px rgba(226, 92, 84, 0.55); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 10px rgba(52, 211, 153, 0.55); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 10px rgba(245, 158, 11, 0.55); }
+  .dot.err { background: var(--err); box-shadow: 0 0 10px rgba(248, 113, 113, 0.55); }
   h1 {
     font-size: 15px;
     font-weight: 600;
     margin: 0;
+    letter-spacing: 0.01em;
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -74,7 +105,7 @@
     font-size: 11px;
     padding: 3px 9px;
     border-radius: 999px;
-    background: var(--bg2);
+    background: var(--bg3);
     border: 1px solid var(--border);
     color: var(--fg2);
     max-width: 100%;
@@ -82,9 +113,53 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .pill.active { color: var(--ok); border-color: rgba(62, 207, 142, 0.4); }
-  .pill.warn { color: var(--warn); border-color: rgba(230, 168, 66, 0.45); }
-  .pill.err { color: var(--err); border-color: rgba(226, 92, 84, 0.45); }
+  .pill.active { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
+  .pill.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08); }
+  .pill.err { color: var(--err); border-color: rgba(248, 113, 113, 0.4); background: rgba(248, 113, 113, 0.08); }
+
+  /* Banners */
+  .banner {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: var(--warn);
+    border-radius: 9px;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .banner > span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+  .banner button { width: auto; flex: 0 0 auto; }
+  .banner.hidden { display: none; }
+
+  /* Metric Tiles */
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .metric {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 11px;
+    min-width: 0;
+  }
+  .kv-label {
+    font-size: 11px;
+    color: var(--fg2);
+    margin-bottom: 3px;
+  }
+  .kv-val {
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
   .hb-time {
     font-size: 11px;
     font-weight: 400;
@@ -92,63 +167,89 @@
     white-space: nowrap;
     margin-left: 6px;
   }
-  .card {
+  .ok-txt { color: var(--ok); }
+  .warn-txt { color: var(--warn); }
+  .err-txt { color: var(--err); }
+
+  .hero-foot {
+    border-top: 1px solid var(--border);
+    padding-top: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .muted { color: var(--fg2); font-size: 11.5px; overflow-wrap: anywhere; }
+
+  /* Segmented Tab Bar */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
     background: var(--bg2);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 12px 14px;
+    padding: 4px;
+  }
+  .tab-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--fg2);
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.15s, color 0.15s;
+    width: 100%;
+    text-align: center;
+  }
+  .tab-btn:hover { color: var(--fg); background: var(--surface-hover); }
+  .tab-btn.active {
+    background: var(--bg3);
+    color: var(--fg);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  }
+  .tab-panel { display: none; flex-direction: column; gap: 11px; }
+  .tab-panel.active { display: flex; }
+
+  /* Cards & Sections */
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 13px 15px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
-  .banner {
-    background: rgba(230, 168, 66, 0.14);
-    border: 1px solid rgba(230, 168, 66, 0.45);
-    color: var(--warn);
-    border-radius: 8px;
-    padding: 9px 12px;
+  .card-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg);
+    letter-spacing: 0.02em;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    flex-wrap: wrap;
-    font-size: 12px;
   }
-  .banner > span {
-    flex: 1 1 180px;
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 2px 0;
   }
-  .banner button {
-    width: auto;
-    flex: 0 0 auto;
-  }
-  .banner.hidden { display: none; }
-  .kv-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 14px;
-  }
-  .kv-grid > div { min-width: 0; }
-  .kv-label { font-size: 11px; color: var(--fg2); }
-  .kv-val { font-size: 13px; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
-  .ok-txt { color: var(--ok); }
-  .warn-txt { color: var(--warn); }
-  .err-txt { color: var(--err); }
-  .muted { color: var(--fg2); font-size: 12px; overflow-wrap: anywhere; }
-  .actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-    gap: 7px;
-  }
+
+  /* Buttons */
   button {
     appearance: none;
-    border: 1px solid var(--border);
-    background: var(--bg2);
+    border: 1px solid var(--border-strong);
+    background: var(--bg3);
     color: var(--fg);
     border-radius: 7px;
-    padding: 7px 10px;
+    padding: 7px 12px;
     width: 100%;
     text-align: center;
     white-space: nowrap;
@@ -158,205 +259,387 @@
     font-weight: 500;
     cursor: pointer;
     font-family: inherit;
-    transition: opacity 0.15s, background 0.15s;
+    transition: opacity 0.15s, background 0.15s, border-color 0.15s;
   }
-  button:hover:not(:disabled) { opacity: 0.88; }
-  button:disabled { opacity: 0.48; cursor: not-allowed; }
-  button.primary { background: var(--info); border-color: transparent; color: #fff; }
-  button.success { background: #1f8f5f; border-color: transparent; color: #fff; }
-  button.danger { background: #b8423b; border-color: transparent; color: #fff; }
-  button.warning { background: #b67b1d; border-color: transparent; color: #fff; }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  button:hover:not(:disabled) { opacity: 0.9; background: var(--surface-hover); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #2563eb; opacity: 1; }
+  button.success { background: #059669; border-color: transparent; color: #fff; }
+  button.success:hover:not(:disabled) { background: #047857; opacity: 1; }
+  button.danger { background: #dc2626; border-color: transparent; color: #fff; }
+  button.danger:hover:not(:disabled) { background: #b91c1c; opacity: 1; }
+  button.warning { background: #d97706; border-color: transparent; color: #fff; }
+  button.btn-sm { width: auto; padding: 4px 10px; font-size: 11px; flex: 0 0 auto; }
+  button.btn-ghost { background: transparent; border-color: var(--border); color: var(--fg2); }
+  button.btn-ghost:hover:not(:disabled) { color: var(--fg); background: var(--surface-hover); }
+
+  .actions-primary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    flex-wrap: wrap;
-    min-width: 0;
   }
-  .port-row {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-width: 0;
+  .actions-secondary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
-  .port-input-group {
+
+  .port-bar {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     width: 100%;
     min-width: 0;
   }
   select, input[type="number"] {
     background: var(--bg3);
     color: var(--fg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 7px 10px;
     font-size: 12px;
     font-family: inherit;
     min-width: 0;
     max-width: 100%;
+    outline: none;
+    transition: border-color 0.15s;
   }
-  select {
+  select:focus, input[type="number"]:focus { border-color: var(--accent); }
+  input[type="number"] { flex: 1 1 120px; width: 100%; font-variant-numeric: tabular-nums; }
+  select { flex: 0 1 230px; }
+  #btnApplyPort { flex: 0 0 auto; width: auto; }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  /* Custom Toggle Switch */
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 3px 0;
+    min-width: 0;
+  }
+  .setting-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
     flex: 1 1 180px;
   }
-  input[type="number"] {
-    flex: 1 1 110px;
-    width: 100%;
-  }
-  #btnApplyPort {
-    flex: 0 0 auto;
-    width: auto;
-  }
-  label.chk {
-    display: flex;
-    align-items: flex-start;
-    gap: 7px;
-    font-size: 12px;
-    cursor: pointer;
-    user-select: none;
-    min-width: 0;
-  }
-  label.chk input[type="checkbox"] {
-    margin: 2px 0 0;
-    flex-shrink: 0;
-  }
-  label.chk > span {
-    min-width: 0;
+  .setting-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--fg);
     overflow-wrap: anywhere;
   }
+  .setting-sub {
+    font-size: 11px;
+    color: var(--fg2);
+    overflow-wrap: anywhere;
+  }
+  .toggle {
+    position: relative;
+    display: inline-block;
+    width: 36px;
+    height: 20px;
+    flex: 0 0 36px;
+    cursor: pointer;
+  }
+  .toggle input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+  }
+  .slider {
+    position: absolute;
+    inset: 0;
+    background: var(--bg3);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    transition: background 0.18s, border-color 0.18s;
+  }
+  .slider::before {
+    content: "";
+    position: absolute;
+    height: 14px;
+    width: 14px;
+    left: 2px;
+    top: 2px;
+    background: var(--fg2);
+    border-radius: 50%;
+    transition: transform 0.18s, background 0.18s;
+  }
+  .toggle input:checked + .slider {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .toggle input:checked + .slider::before {
+    transform: translateX(16px);
+    background: #fff;
+  }
+  .toggle input:disabled + .slider {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Log Box */
   .log-box {
     background: var(--bg3);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 9px 11px;
-    font-family: Consolas, "Courier New", monospace;
+    border-radius: 9px;
+    padding: 11px 13px;
+    font-family: var(--mono);
     font-size: 11.5px;
+    line-height: 1.55;
     color: var(--fg2);
-    max-height: 155px;
+    min-height: 180px;
+    max-height: 360px;
     overflow-y: auto;
     white-space: pre-wrap;
     word-break: break-word;
   }
-  @media (max-width: 460px) {
-    .wrap { padding: 10px; gap: 9px; }
-    .card { padding: 10px 11px; }
-    .kv-grid { grid-template-columns: 1fr; gap: 7px; }
-    select { width: 100%; flex-basis: 100%; }
+  .log-box::-webkit-scrollbar { width: 6px; }
+  .log-box::-webkit-scrollbar-track { background: transparent; }
+  .log-box::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+  @media (max-width: 480px) {
+    .wrap { padding: 11px; gap: 10px; }
+    .hero, .card { padding: 12px; }
+    .kv-grid { grid-template-columns: 1fr; }
+    .actions-primary { grid-template-columns: 1fr; }
+    select { width: 100%; flex: 1 1 100%; }
   }
-  @media (max-width: 360px) {
-    .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .banner button { width: 100%; }
-  }
-  @media (max-width: 280px) {
-    .actions { grid-template-columns: 1fr; }
-    .port-input-group { flex-wrap: wrap; }
+  @media (max-width: 320px) {
+    .actions-secondary { grid-template-columns: 1fr; }
+    .port-bar { flex-wrap: wrap; }
     #btnApplyPort { width: 100%; }
   }
 </style>
 </head>
 <body>
 <div class="wrap" id="appRoot">
-  <div class="header">
-    <div class="title-box">
-      <div class="dot" id="statusDot"></div>
-      <h1 id="statusTitle">Proxy Guard 代理守护</h1>
+  <!-- Hero Status Card -->
+  <div class="hero" id="heroCard">
+    <div class="hero-head">
+      <div class="title-box">
+        <div class="dot" id="statusDot"></div>
+        <h1 id="statusTitle">Proxy Guard 代理守护</h1>
+      </div>
+      <div class="hero-actions">
+        <span class="pill" id="monitorPill">初始化中…</span>
+        <button class="success btn-sm" id="btnToggleProxy">启用代理</button>
+      </div>
     </div>
-    <span class="pill" id="monitorPill">初始化中…</span>
-  </div>
 
-  <div class="banner hidden" id="restartBanner">
-    <span id="restartBannerText">代理配置已变更，需重启 Antigravity 后生效。</span>
-    <button class="warning" id="btnRestartNow">立即重启 Antigravity 生效</button>
-  </div>
+    <div class="banner hidden" id="restartBanner">
+      <span id="restartBannerText">代理配置已变更，需重启 Antigravity 后生效。</span>
+      <button class="warning btn-sm" id="btnRestartNow">立即重启 Antigravity</button>
+    </div>
 
-  <div class="banner hidden" id="cdpBanner">
-    <span id="cdpBannerText">主窗口浮层尚未连接 CDP。</span>
-    <button class="warning" id="btnEnableCdp">重启并启用 CDP</button>
-  </div>
+    <div class="banner hidden" id="cdpBanner">
+      <span id="cdpBannerText">主窗口浮层尚未连接 CDP。</span>
+      <button class="warning btn-sm" id="btnEnableCdp">重启并启用 CDP</button>
+    </div>
 
-  <div class="card">
     <div class="kv-grid">
-      <div>
-        <div class="kv-label">Antigravity 当前生效</div>
+      <div class="metric">
+        <div class="kv-label">Antigravity 生效</div>
         <div class="kv-val" id="valActivePort">--</div>
       </div>
-      <div>
+      <div class="metric">
         <div class="kv-label">系统用户级配置</div>
         <div class="kv-val" id="valCfgPort">--</div>
       </div>
-      <div>
-        <div class="kv-label">最近心跳 / 延迟</div>
+      <div class="metric">
+        <div class="kv-label">心跳 / 延迟</div>
         <div class="kv-val" id="valHeartbeat">--</div>
       </div>
-      <div>
-        <div class="kv-label">出口 IP &amp; Google 地区资格</div>
+      <div class="metric">
+        <div class="kv-label">出口 IP &amp; Google 地区</div>
         <div class="kv-val" id="valDeep">--</div>
       </div>
     </div>
-    <div class="muted" id="valDetail">正在读取状态…</div>
-    <div class="muted" id="valNetwork">本地网络：读取中…</div>
-    <div class="row" id="localUiRow" style="gap:6px; margin-top:2px;">
-      <span class="muted" id="valLocalUi">离线面板：启动中…</span>
-      <button id="btnCopyLocalUi" style="width:auto; padding:3px 8px; font-size:11px;">复制地址</button>
+
+    <div class="hero-foot">
+      <div class="muted" id="valDetail">正在读取状态…</div>
+      <div class="muted" id="valNetwork">本地网络：读取中…</div>
+      <div class="row" id="localUiRow" style="gap:6px; margin-top:2px;">
+        <span class="muted" id="valLocalUi">离线面板：启动中…</span>
+        <button class="btn-sm btn-ghost" id="btnCopyLocalUi">复制地址</button>
+      </div>
     </div>
   </div>
 
-  <div class="actions">
-    <button class="primary" id="btnQuickCheck">快速探活 (204)</button>
-    <button class="btnDeepCheck" id="btnDeepCheck">深度检测</button>
-    <button id="btnRefreshNetwork">清 DNS 并复检</button>
-    <button class="success" id="btnToggleProxy">启用代理</button>
-    <button id="btnDetectPort">重新探测端口</button>
-    <button id="btnTestNotice">测试通知</button>
+  <!-- Segmented Tabs -->
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" type="button" data-tab="overview" role="tab">概览与操作</button>
+    <button class="tab-btn" type="button" data-tab="settings" role="tab">策略与设置</button>
+    <button class="tab-btn" type="button" data-tab="logs" role="tab">运行日志</button>
   </div>
 
-  <div class="port-row">
-    <div class="port-input-group">
-      <input type="number" id="inputPort" min="1" max="65535" placeholder="手动指定端口 (如 7897)" />
-      <button id="btnApplyPort">应用指定端口</button>
+  <!-- Tab 1: Overview & Quick Actions -->
+  <div class="tab-panel active" id="tab-overview">
+    <div class="card">
+      <div class="card-title"><span>快捷诊断与端口</span></div>
+      <div class="actions-primary">
+        <button class="primary" id="btnQuickCheck">快速探活 (204)</button>
+        <button id="btnDeepCheck">深度检测</button>
+        <button id="btnRefreshNetwork">清 DNS 并复检</button>
+      </div>
+      <div class="actions-secondary">
+        <button class="btn-ghost" id="btnDetectPort">重新探测端口</button>
+        <button class="btn-ghost" id="btnTestNotice">测试通知</button>
+      </div>
+      <div class="divider"></div>
+      <div class="port-bar">
+        <input type="number" id="inputPort" min="1" max="65535" placeholder="手动指定端口（如 7897 / 12450）" />
+        <button id="btnApplyPort">应用端口</button>
+      </div>
+      <div class="muted">支持 Clash / v2rayN / sing-box 等 HTTP 与混合端口</div>
     </div>
-    <span class="muted">支持 Clash / v2rayN / sing-box 等 HTTP 端口</span>
+
+    <div class="card">
+      <div class="card-title"><span>Gemini 免 TUN 加速</span></div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">Google / Gemini 轻量 PAC 分流</span>
+          <span class="setting-sub">仅代理 Google/Gemini 域名，国内流量保持直连</span>
+        </div>
+        <label class="toggle" aria-label="Google / Gemini 轻量 PAC 分流">
+          <input type="checkbox" id="chkPacEnabled" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="divider"></div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">进程级局部代理（可选扩展）</span>
+          <span class="setting-sub" id="procProxyDetail">将可选扩展解压至 addons/proc-proxy/ 即可免 TUN 完整登录 Gemini 桌面端。</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex:0 0 auto;">
+          <span class="pill" id="procProxyStatus">未安装</span>
+          <button class="btn-sm" id="btnToggleProcProxy" style="display:none;">启动局部代理</button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div class="card">
-    <div class="row">
-      <span style="font-size: 12px; font-weight: 600;">巡检模式</span>
-      <select id="selMonitorMode">
-        <option value="task_only">仅任务期间 30s 巡检（推荐）</option>
-        <option value="always">始终每 30 秒巡检</option>
-        <option value="off">暂停自动巡检</option>
-      </select>
+  <!-- Tab 2: Settings -->
+  <div class="tab-panel" id="tab-settings">
+    <div class="card">
+      <div class="card-title"><span>巡检与网络</span></div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">巡检模式</span>
+          <span class="setting-sub">默认仅在运行任务或 Gemini 桌面端时每 30 秒探活</span>
+        </div>
+        <select id="selMonitorMode">
+          <option value="task_only">仅任务期间 30s（推荐）</option>
+          <option value="always">始终每 30 秒巡检</option>
+          <option value="off">暂停自动巡检</option>
+        </select>
+      </div>
+      <div class="divider"></div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">端口变更自动平滑重启 Antigravity</span>
+          <span class="setting-sub">修改用户级环境变量后自动重启使新端口生效</span>
+        </div>
+        <label class="toggle" aria-label="端口变更自动平滑重启 Antigravity">
+          <input type="checkbox" id="chkAutoRestart" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">网卡 / 热点切换自动清 DNS 并复检</span>
+          <span class="setting-sub">检测主网卡 IPv4 与网段变化后刷新缓存并深度复检</span>
+        </div>
+        <label class="toggle" aria-label="网卡/热点切换自动清 DNS 并复检">
+          <input type="checkbox" id="chkAutoNetworkChange" />
+          <span class="slider"></span>
+        </label>
+      </div>
     </div>
-    <label class="chk">
-      <input type="checkbox" id="chkAutoRestart" />
-      <span>修改环境变量后自动平滑重启 Antigravity 使其生效</span>
-    </label>
-    <label class="chk">
-      <input type="checkbox" id="chkNotifyRecovery" />
-      <span>节点从断连恢复时弹 Windows 通知</span>
-    </label>
-    <label class="chk">
-      <input type="checkbox" id="chkSoundEnabled" />
-      <span>通知时播放系统提示音（断连警示音 / 恢复轻柔音）</span>
-    </label>
-    <label class="chk">
-      <input type="checkbox" id="chkAutoNetworkChange" />
-      <span>网卡/热点切换时自动清 DNS 缓存并立即深度复检</span>
-    </label>
-    <div class="row" style="margin-top: 11px;">
-      <span style="font-size: 12px; font-weight: 600;">主窗口状态浮层</span>
-      <span class="muted" id="overlayStatus">等待 CDP 探测</span>
+
+    <div class="card">
+      <div class="card-title"><span>通知与声音</span></div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">节点从断连恢复时弹 Windows 通知</span>
+          <span class="setting-sub">断连异常自带 120 秒冷却防刷屏</span>
+        </div>
+        <label class="toggle" aria-label="节点从断连恢复时弹 Windows 通知">
+          <input type="checkbox" id="chkNotifyRecovery" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">通知时播放系统提示音</span>
+          <span class="setting-sub">断连播放警示音，恢复播放轻柔音</span>
+        </div>
+        <label class="toggle" aria-label="通知时播放系统提示音">
+          <input type="checkbox" id="chkSoundEnabled" />
+          <span class="slider"></span>
+        </label>
+      </div>
     </div>
-    <label class="chk">
-      <input type="checkbox" id="chkOverlayEnabled" />
-      <span>在 Antigravity 主窗口显示 Shadow DOM 代理状态胶囊</span>
-    </label>
-    <div class="muted" id="overlayDetail">需要 Antigravity 启用本机 Chromium 调试端口。</div>
+
+    <div class="card">
+      <div class="card-title"><span>后台与外观</span></div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">开机自启独立后台守护</span>
+          <span class="setting-sub">不开 Antigravity 也能维持 PAC 分流与离线面板</span>
+        </div>
+        <label class="toggle" aria-label="开机自启独立后台守护">
+          <input type="checkbox" id="chkAutoStart" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="divider"></div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-label">主窗口 Shadow DOM 代理状态胶囊</span>
+          <span class="setting-sub" id="overlayDetail">需要 Antigravity 启用本机 Chromium 调试端口。</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex:0 0 auto;">
+          <span class="pill" id="overlayStatus">等待探测</span>
+          <label class="toggle" aria-label="主窗口 Shadow DOM 代理状态胶囊">
+            <input type="checkbox" id="chkOverlayEnabled" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="row">
+        <span class="muted" id="daemonHint">独立后台守护运行中</span>
+        <button class="btn-sm btn-ghost" id="btnStopDaemon">退出后台服务</button>
+      </div>
+    </div>
   </div>
 
-  <div class="log-box" id="logBox">等待日志…</div>
+  <!-- Tab 3: Logs -->
+  <div class="tab-panel" id="tab-logs">
+    <div class="card">
+      <div class="card-title">
+        <span>实时运行日志</span>
+        <span class="pill" id="logCount">0 条</span>
+      </div>
+      <div class="log-box" id="logBox">等待日志…</div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -376,6 +659,23 @@
   let busy = false;
   let hostCapabilities = {};
 
+  // Tab switching
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+  function switchTab(name) {
+    for (const btn of tabBtns) {
+      const active = btn.dataset.tab === name;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    for (const panel of document.querySelectorAll('.tab-panel')) {
+      panel.classList.toggle('active', panel.id === `tab-${name}`);
+    }
+    reportSize();
+  }
+  for (const btn of tabBtns) {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  }
+
   function postRpc(msg) {
     window.parent.postMessage(msg, '*');
   }
@@ -393,20 +693,25 @@
   }
 
   function applyTheme(theme) {
+    const root = document.documentElement.style;
     if (theme === 'light') {
-      document.documentElement.style.setProperty('--bg', '#f7f7fa');
-      document.documentElement.style.setProperty('--bg2', '#ffffff');
-      document.documentElement.style.setProperty('--bg3', '#efeff4');
-      document.documentElement.style.setProperty('--fg', '#1e1e24');
-      document.documentElement.style.setProperty('--fg2', '#5f5f6e');
-      document.documentElement.style.setProperty('--border', 'rgba(0, 0, 0, 0.12)');
+      root.setProperty('--bg', '#f4f6fa');
+      root.setProperty('--bg2', '#ffffff');
+      root.setProperty('--bg3', '#f0f2f7');
+      root.setProperty('--fg', '#111827');
+      root.setProperty('--fg2', '#64748b');
+      root.setProperty('--border', 'rgba(15, 23, 42, 0.08)');
+      root.setProperty('--border-strong', 'rgba(15, 23, 42, 0.14)');
+      root.setProperty('--surface-hover', 'rgba(15, 23, 42, 0.04)');
     } else if (theme === 'dark') {
-      document.documentElement.style.setProperty('--bg', '#18181c');
-      document.documentElement.style.setProperty('--bg2', '#23232a');
-      document.documentElement.style.setProperty('--bg3', '#121216');
-      document.documentElement.style.setProperty('--fg', '#ececf2');
-      document.documentElement.style.setProperty('--fg2', '#a2a2b0');
-      document.documentElement.style.setProperty('--border', 'rgba(255, 255, 255, 0.1)');
+      root.setProperty('--bg', '#111318');
+      root.setProperty('--bg2', '#191c24');
+      root.setProperty('--bg3', '#101217');
+      root.setProperty('--fg', '#eef1f6');
+      root.setProperty('--fg2', '#959cae');
+      root.setProperty('--border', 'rgba(255, 255, 255, 0.08)');
+      root.setProperty('--border-strong', 'rgba(255, 255, 255, 0.14)');
+      root.setProperty('--surface-hover', 'rgba(255, 255, 255, 0.05)');
     }
   }
 
@@ -447,6 +752,7 @@
     if (!s || typeof s !== 'object') return;
     currentState = s;
 
+    const hero = $('heroCard');
     const dot = $('statusDot');
     const title = $('statusTitle');
     const pill = $('monitorPill');
@@ -455,24 +761,30 @@
 
     const isRegionFail = Boolean(lc && !lc.passed && /送中|不支持|地区|LOCATION_NOT_ELIGIBLE/.test(lc.failReason || ''));
     dot.className = 'dot';
+    hero.className = 'hero';
     if (s.effectivePort <= 0) {
       title.textContent = '代理未启用（直连）';
     } else if (lc && lc.passed) {
       dot.classList.add('ok');
+      hero.classList.add('hero-ok');
       title.textContent = '代理链路正常';
     } else if (lc && !lc.passed) {
       if (lc.proxyCode !== 200) {
         dot.classList.add('err');
+        hero.classList.add('hero-err');
         title.textContent = '代理端口不通';
       } else if (isRegionFail) {
         dot.classList.add('err');
+        hero.classList.add('hero-err');
         title.textContent = '节点地区不支持（疑似送中）';
       } else {
         dot.classList.add('warn');
+        hero.classList.add('hero-warn');
         title.textContent = '代理链路异常';
       }
     } else {
       dot.classList.add('warn');
+      hero.classList.add('hero-warn');
       title.textContent = '代理已配置（待检测）';
     }
 
@@ -522,7 +834,7 @@
     } else if (s.effectivePort <= 0) {
       $('valHeartbeat').className = 'kv-val';
       $('valHeartbeat').textContent = '待机中';
-      $('valDetail').textContent = '未配置代理，点击「启用代理」可自动探测本地代理客户端端口（Clash / v2rayN / sing-box 等），或在下方手动指定端口。';
+      $('valDetail').textContent = '未配置代理，点击「启用代理」可自动探测本地代理客户端端口，或在下方手动指定端口。';
     } else {
       $('valHeartbeat').className = 'kv-val';
       $('valHeartbeat').textContent = '等待首次检测';
@@ -593,10 +905,10 @@
     const toggleBtn = $('btnToggleProxy');
     if (s.configuredPort > 0) {
       toggleBtn.textContent = '停用代理';
-      toggleBtn.className = 'danger';
+      toggleBtn.className = 'danger btn-sm';
     } else {
       toggleBtn.textContent = '启用代理';
-      toggleBtn.className = 'success';
+      toggleBtn.className = 'success btn-sm';
     }
 
     if (s.settings) {
@@ -605,14 +917,48 @@
       $('chkNotifyRecovery').checked = Boolean(s.settings.notifyOnRecovery);
       $('chkSoundEnabled').checked = s.settings.soundEnabled !== false;
       $('chkAutoNetworkChange').checked = s.settings.autoHandleNetworkChange !== false;
+      $('chkPacEnabled').checked = s.settings.pacEnabled !== false;
+      $('chkAutoStart').checked = Boolean(s.settings.autoStartDaemon);
       $('chkOverlayEnabled').checked = s.settings.overlayEnabled !== false;
     }
 
     const overlay = s.overlay || {};
-    $('overlayStatus').textContent = overlay.connected
+    const ovStatus = $('overlayStatus');
+    ovStatus.textContent = overlay.connected
       ? `已连接 · CDP ${overlay.port || ''}`
       : (overlay.enabled === false ? '已关闭' : '未连接');
+    ovStatus.className = 'pill' + (overlay.connected ? ' active' : '');
     $('overlayDetail').textContent = overlay.message || '等待 CDP 探测';
+
+    const pp = s.procProxy || {};
+    const ppStatus = $('procProxyStatus');
+    const ppDetail = $('procProxyDetail');
+    const ppBtn = $('btnToggleProcProxy');
+    if (!pp.installed) {
+      ppStatus.textContent = '未安装';
+      ppStatus.className = 'pill';
+      ppDetail.textContent = '将可选扩展解压至 addons/proc-proxy/ 即可免 TUN 完整登录 Gemini 桌面端。';
+      ppBtn.style.display = 'none';
+    } else if (pp.running) {
+      const portShown = pp.port || s.effectivePort || '';
+      ppStatus.textContent = `运行中 · PID ${pp.pid || ''}`;
+      ppStatus.className = 'pill active';
+      ppDetail.textContent = `免 TUN 局部接管：Gemini* → 127.0.0.1:${portShown}`;
+      ppBtn.style.display = '';
+      ppBtn.className = 'danger btn-sm';
+      ppBtn.textContent = '停止局部代理';
+    } else {
+      const portShown = s.effectivePort || s.configuredPort || '';
+      ppStatus.textContent = '已就绪';
+      ppStatus.className = 'pill warn';
+      ppDetail.textContent = pp.lastError
+        ? `上次错误：${pp.lastError}`
+        : `仅接管 Gemini.exe / GeminiConnector.exe → 127.0.0.1:${portShown || '?'}（需 UAC 授权）`;
+      ppBtn.style.display = '';
+      ppBtn.className = 'primary btn-sm';
+      ppBtn.textContent = '启动局部代理';
+    }
+
     const cdpUnavailable = overlay.enabled !== false && !overlay.connected;
     $('cdpBanner').classList.toggle('hidden', !cdpUnavailable);
     $('cdpBannerText').textContent = overlay.message === '未找到 DevToolsActivePort；需用 --remote-debugging-port=0 启动 Antigravity'
@@ -620,8 +966,10 @@
       : `${overlay.message || 'CDP 尚未连接'}。可重启 Antigravity 并重新尝试；请先保存当前工作。`;
     $('btnEnableCdp').disabled = busy;
 
+    const logs = Array.isArray(s.logs) ? s.logs : [];
+    $('logCount').textContent = `${logs.length} 条`;
     const logBox = $('logBox');
-    const nextLog = (s.logs && s.logs.length > 0) ? s.logs.join('\n') : '暂无日志';
+    const nextLog = logs.length > 0 ? logs.join('\n') : '暂无日志';
     if (logBox.textContent !== nextLog) {
       logBox.textContent = nextLog;
       logBox.scrollTop = logBox.scrollHeight;
@@ -632,7 +980,12 @@
 
   function setBusy(v) {
     busy = v;
-    for (const id of ['btnQuickCheck', 'btnDeepCheck', 'btnRefreshNetwork', 'btnToggleProxy', 'btnDetectPort', 'btnTestNotice', 'btnRestartNow', 'btnEnableCdp', 'chkOverlayEnabled', 'inputPort', 'btnApplyPort']) {
+    for (const id of [
+      'btnQuickCheck', 'btnDeepCheck', 'btnRefreshNetwork', 'btnToggleProxy',
+      'btnDetectPort', 'btnTestNotice', 'btnRestartNow', 'btnEnableCdp',
+      'chkOverlayEnabled', 'chkPacEnabled', 'chkAutoStart', 'inputPort',
+      'btnApplyPort', 'btnToggleProcProxy',
+    ]) {
       const el = $(id);
       if (el) el.disabled = v;
     }
@@ -649,8 +1002,8 @@
         body: JSON.stringify({ name, arguments: args }),
       });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.ok) {
-        throw new Error(data?.error || `HTTP ${resp.status}`);
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${resp.status}`);
       }
       const res = data.result;
       if (res && res.structuredContent) {
@@ -658,7 +1011,6 @@
       }
       return res;
     }
-    if (hostCapabilities && hostCapabilities.serverTools === false) return null;
     const res = await sendRequest('tools/call', { name, arguments: args });
     if (res && res.structuredContent) {
       renderState(res.structuredContent);
@@ -672,7 +1024,7 @@
     try {
       await fn();
     } catch (err) {
-      $('valDetail').textContent = '操作出错：' + (err?.message || err);
+      $('valDetail').textContent = '操作失败：' + (err?.message || err);
     } finally {
       setBusy(false);
       if (currentState) renderState(currentState);
@@ -776,6 +1128,8 @@
         notifyOnRecovery: $('chkNotifyRecovery').checked,
         soundEnabled: $('chkSoundEnabled').checked,
         autoHandleNetworkChange: $('chkAutoNetworkChange').checked,
+        pacEnabled: $('chkPacEnabled').checked,
+        autoStartDaemon: $('chkAutoStart').checked,
         overlayEnabled: $('chkOverlayEnabled').checked,
       }),
     );
@@ -785,7 +1139,25 @@
   $('chkNotifyRecovery').addEventListener('change', pushSettings);
   $('chkSoundEnabled').addEventListener('change', pushSettings);
   $('chkAutoNetworkChange').addEventListener('change', pushSettings);
+  $('chkPacEnabled').addEventListener('change', pushSettings);
+  $('chkAutoStart').addEventListener('change', pushSettings);
   $('chkOverlayEnabled').addEventListener('change', pushSettings);
+
+  $('btnStopDaemon').addEventListener('click', () =>
+    withAction(async () => {
+      await callServerTool('pg_shutdown_daemon', {});
+      $('daemonHint').textContent = '后台服务已退出，PAC 已自动清理';
+      $('btnStopDaemon').disabled = true;
+    }),
+  );
+
+  $('btnToggleProcProxy').addEventListener('click', () =>
+    withAction(() =>
+      callServerTool('pg_proc_proxy', {
+        action: currentState?.procProxy?.running ? 'stop' : 'start',
+      }),
+    ),
+  );
 
   new ResizeObserver(() => reportSize()).observe($('appRoot'));
 
@@ -816,7 +1188,7 @@
         return;
       }
       const initRes = await sendRequest('ui/initialize', {
-        appInfo: { name: 'proxy-guard', version: '1.1.0' },
+        appInfo: { name: 'proxy-guard', version: '2.0.0-beta.1' },
         appCapabilities: {},
         protocolVersion: '2026-01-26',
       });

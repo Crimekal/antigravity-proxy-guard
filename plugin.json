@@ -1,10 +1,10 @@
 {
   "name": "proxy-guard",
   "displayName": "Proxy Guard 代理守护",
-  "version": "1.1.0",
+  "version": "2.0.0-beta.1",
   "author": "Crimekal",
   "repository": "https://github.com/Crimekal/antigravity-proxy-guard",
-  "description": "Antigravity 代理守护插件：检测代理连通性并在主窗口显示 Shadow DOM 状态胶囊；支持侧边栏诊断、端口探测、代理设置和 Windows 通知。",
+  "description": "Antigravity 代理守护插件（v2.0 测试版）：独立后台守护 + 纯本地离线面板 + Google/Gemini 轻量 PAC 分流 + 可选进程级局部代理扩展（免 TUN 完整登录 Gemini 桌面端）。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开代理守护面板查看当前链路状态",
